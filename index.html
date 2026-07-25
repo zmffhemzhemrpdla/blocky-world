@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>블로키 월드</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; height: 100%; background: #8ec9f0;
+    font-family: "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+    touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; }
+  .overlay { position: fixed; pointer-events: none; z-index: 10; }
+
+  #topbar { top: max(10px, env(safe-area-inset-top)); left: 12px; display: flex; gap: 8px; align-items: center; }
+  .pill { background: rgba(255,255,255,.82); border-radius: 12px; padding: 6px 12px;
+    font-size: 14px; font-weight: 700; color: #4a4030; box-shadow: 0 2px 5px rgba(0,0,0,.15); }
+  #hunger { display: flex; align-items: center; gap: 6px; }
+  #hbarWrap { width: 90px; height: 10px; background: rgba(0,0,0,.18); border-radius: 6px; overflow: hidden; }
+  #hbar { height: 100%; width: 100%; background: #7cc36a; transition: width .3s, background .3s; }
+
+  #crosshair { top: 50%; left: 50%; width: 20px; height: 20px; margin: -10px;
+    background:
+      linear-gradient(#fff,#fff) center/2px 20px no-repeat,
+      linear-gradient(#fff,#fff) center/20px 2px no-repeat;
+    opacity: .8; mix-blend-mode: difference; }
+
+  #hotbar { bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    display: flex; gap: 6px; pointer-events: auto; max-width: 100vw; }
+  .slot { width: 52px; height: 60px; border-radius: 10px; border: 3px solid rgba(255,255,255,.5);
+    background: rgba(0,0,0,.25); display: flex; flex-direction: column; align-items: center;
+    justify-content: flex-end; padding-bottom: 3px; cursor: pointer; position: relative; }
+  .slot.sel { border-color: #ffd95e; box-shadow: 0 0 10px rgba(255,217,94,.8); }
+  .slot .sw { width: 30px; height: 30px; border-radius: 6px; margin-top: 6px; box-shadow: inset 0 -4px 0 rgba(0,0,0,.18); }
+  .slot .cnt { font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; }
+  .slot .key { position: absolute; top: 2px; left: 5px; font-size: 10px; color: rgba(255,255,255,.7); }
+  @media (max-width: 560px) {
+    #hotbar { gap: 3px; }
+    .slot { width: 36px; height: 46px; border-width: 2px; border-radius: 8px; }
+    .slot .sw { width: 22px; height: 22px; margin-top: 4px; border-radius: 4px; }
+    .slot .cnt { font-size: 11px; }
+    .slot .key { font-size: 9px; top: 1px; left: 3px; }
+  }
+
+  .tbtn { position: fixed; z-index: 12; border: none; border-radius: 50%;
+    background: rgba(255,255,255,.28); color: #2c2418; font-weight: 800; font-size: 13px;
+    box-shadow: 0 2px 5px rgba(0,0,0,.2); pointer-events: auto; display: none;
+    align-items: center; justify-content: center; }
+  .tbtn:active, .tbtn.on { background: rgba(255,220,120,.8); }
+  #joyBase { position: fixed; width: 112px; height: 112px; border-radius: 50%;
+    background: rgba(255,255,255,.16); border: 2px solid rgba(255,255,255,.4); display: none; z-index: 11; }
+  #joyThumb { position: fixed; width: 48px; height: 48px; border-radius: 50%;
+    background: rgba(255,255,255,.55); display: none; z-index: 12; pointer-events: none; }
+
+  #craftPanel { position: fixed; inset: 0; z-index: 25; background: rgba(20,26,40,.5);
+    display: none; align-items: center; justify-content: center; }
+  #craftCard { background: rgba(255,252,244,.97); border-radius: 20px; padding: 22px 26px;
+    width: 300px; max-width: 86vw; color: #4a4030; box-shadow: 0 10px 40px rgba(20,20,30,.35); }
+  #craftCard h2 { margin: 0 0 4px; font-size: 20px; }
+  #craftCard p { margin: 0 0 14px; font-size: 13px; color: #8a7c60; }
+  .recipe { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: #f2ecdd; border-radius: 12px; padding: 9px 12px; margin-bottom: 9px; }
+  .recipe span { font-size: 14px; font-weight: 700; }
+  .recipe button { border: none; background: #d98a2b; color: #fff; font-weight: 800; font-size: 14px;
+    padding: 7px 16px; border-radius: 999px; cursor: pointer; }
+  .recipe button:disabled { background: #c9c2b2; }
+  #craftClose { margin-top: 6px; width: 100%; border: none; background: #6b7c94; color: #fff;
+    font-weight: 800; font-size: 15px; padding: 10px; border-radius: 12px; cursor: pointer; }
+
+  #splash { position: fixed; inset: 0; z-index: 30; background: rgba(120,180,220,.4);
+    backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; }
+  #splashCard { background: rgba(255,252,244,.97); border-radius: 22px; padding: 26px 32px;
+    max-width: 430px; margin: 16px; text-align: center; color: #4a4030; box-shadow: 0 10px 40px rgba(30,40,50,.3); }
+  #splashCard h1 { margin: 0 0 4px; font-size: 30px; }
+  #splashCard p.sub { margin: 0 0 16px; color: #8a7c60; font-size: 14px; }
+  #help { text-align: left; font-size: 13.5px; line-height: 1.8; color: #6b5f45;
+    background: #f2ecdd; border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; }
+  #startBtn { border: none; background: #6fae4a; color: #fff; font-size: 19px; font-weight: 800;
+    padding: 12px 44px; border-radius: 999px; cursor: pointer; box-shadow: 0 4px 0 #4f8232; }
+  #startBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #4f8232; }
+
+  #toast { bottom: 20%; left: 50%; transform: translateX(-50%); background: rgba(40,40,30,.8);
+    color: #fff6dd; border-radius: 12px; padding: 9px 18px; font-size: 15px; font-weight: 700;
+    opacity: 0; transition: opacity .3s; text-align: center; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="topbar" class="overlay">
+  <div class="pill" id="clock">🌅 아침</div>
+  <div class="pill" id="hunger">🍎 <div id="hbarWrap"><div id="hbar"></div></div></div>
+  <div class="pill" id="apples">사과 0</div>
+</div>
+<div id="crosshair" class="overlay"></div>
+<div id="toast" class="overlay"></div>
+<div id="hotbar" class="overlay"></div>
+
+<div id="joyBase"></div><div id="joyThumb"></div>
+<!-- 오른쪽 엄지: 핵심 액션 -->
+<button id="btnJump" class="tbtn" style="right:20px; bottom:104px; width:76px; height:76px;">점프</button>
+<button id="btnBreak" class="tbtn" style="right:110px; bottom:150px; width:62px; height:62px;">부수기</button>
+<button id="btnPlace" class="tbtn" style="right:30px; bottom:200px; width:60px; height:60px;">놓기</button>
+<!-- 날기 & 오르내림 -->
+<button id="btnFly" class="tbtn" style="left:20px; bottom:104px; width:60px; height:60px; font-size:12px;">날기</button>
+<button id="btnUp" class="tbtn" style="left:20px; bottom:238px; width:54px; height:54px; font-size:20px;">▲</button>
+<button id="btnDown" class="tbtn" style="left:20px; bottom:176px; width:54px; height:54px; font-size:20px;">▼</button>
+<!-- 상단: 가끔 쓰는 액션 -->
+<button id="btnCraft" class="tbtn" style="left:12px; top:calc(46px + max(10px, env(safe-area-inset-top))); width:52px; height:52px; font-size:12px;">제작</button>
+<button id="btnEat" class="tbtn" style="left:74px; top:calc(46px + max(10px, env(safe-area-inset-top))); width:52px; height:52px; font-size:12px;">먹기</button>
+
+<div id="craftPanel">
+  <div id="craftCard">
+    <h2>🔨 제작대</h2>
+    <p>모은 재료로 더 멋진 블록을 만들어요</p>
+    <div id="recipes"></div>
+    <button id="craftClose">닫기</button>
+  </div>
+</div>
+
+<div id="splash">
+  <div id="splashCard">
+    <h1>🧱 블로키 월드</h1>
+    <p class="sub">블록을 캐고 쌓아 나만의 세상을 지어요</p>
+    <div id="help"></div>
+    <button id="startBtn" disabled>불러오는 중…</button>
+  </div>
+</div>
+
+<script>
+window.addEventListener('error', function (e) {
+  var el = document.getElementById('help');
+  if (el && !window.__gameLoaded) el.innerHTML = '⚠️ 게임을 불러오지 못했어요.<br><small>' + (e.message || '알 수 없는 오류') + '</small><br>최신 브라우저(Chrome/Safari)로 열어보세요.';
+});
+</script>
+<script type="module">
+import * as THREE from './three.module.min.js';
+
+// ---------- 상수 ----------
+const SIZE = 96, HEIGHT = 52, CHUNK = 16, NCH = SIZE / CHUNK, SEA = 9;
+const AIR=0, GRASS=1, DIRT=2, STONE=3, LOG=4, PLANK=5, LEAF=6, SAND=7, GLASS=8, BRICK=9, WATER=10;
+const HALF = 0.3, PH = 1.62, EYE = 1.5;
+const G = 26, JUMP_V = 8.2, SPEED = 4.8, FLY_SPEED = 8.5, REACH = 6;
+const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+
+// ---------- 노이즈 ----------
+function hash2(x, z){ let n=(Math.imul(x,374761393)+Math.imul(z,668265263))|0; n=Math.imul(n^(n>>>13),1274126177); return ((n^(n>>>16))>>>0)/4294967296; }
+function noise2(x,z){ const xi=Math.floor(x),zi=Math.floor(z),xf=x-xi,zf=z-zi; const u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf);
+  return hash2(xi,zi)*(1-u)*(1-v)+hash2(xi+1,zi)*u*(1-v)+hash2(xi,zi+1)*(1-u)*v+hash2(xi+1,zi+1)*u*v; }
+function hash3(x,y,z){ return hash2(x*7+y*131, z*13+y*57); }
+
+// ---------- 월드 데이터 ----------
+const world = new Uint8Array(SIZE*HEIGHT*SIZE);
+const baseH = new Int16Array(SIZE*SIZE);
+const bIdx = (x,y,z) => (x*SIZE+z)*HEIGHT+y;
+function getBlock(x,y,z){ if(x<0||z<0||x>=SIZE||z>=SIZE||y<0||y>=HEIGHT) return AIR; return world[bIdx(x,y,z)]; }
+const solid = (x,y,z) => { const t=getBlock(x,y,z); return t!==AIR && t!==WATER; };
+
+for(let x=0;x<SIZE;x++) for(let z=0;z<SIZE;z++){
+  const h = Math.floor(7 + noise2(x/28+7.3,z/28+3.1)*11 + noise2(x/10+41.7,z/10+17.2)*3);
+  baseH[x*SIZE+z] = h;
+  for(let y=0;y<=Math.max(h,SEA);y++){
+    let t = AIR;
+    if(y<=h){
+      if(y===h){ t = (h<=SEA+1) ? SAND : GRASS; }
+      else if(y>=h-3){ t = (h<=SEA+1) ? SAND : DIRT; }
+      else t = STONE;
+    } else if(y<=SEA){ t = WATER; }
+    if(t!==AIR) world[bIdx(x,y,z)] = t;
+  }
+}
+const colH = (x,z) => baseH[x*SIZE+z];
+
+// 나무
+const trees = [];
+for(let tries=0; tries<1400 && trees.length<90; tries++){
+  const tx = 3+Math.floor(hash2(tries,991)*(SIZE-6));
+  const tz = 3+Math.floor(hash2(tries,445)*(SIZE-6));
+  const h = colH(tx,tz);
+  if(h<=SEA+1) continue;
+  if(trees.some(t=>(t.x-tx)**2+(t.z-tz)**2<20)) continue;
+  const th = 4+Math.floor(hash2(tx,tz)*3);
+  const cy = h+th+1;
+  if(cy+2>=HEIGHT) continue;
+  for(let dy=-1;dy<=1;dy++) for(let dx=-2;dx<=2;dx++) for(let dz=-2;dz<=2;dz++){
+    if(dx*dx+dz*dz+dy*dy*2>5.3) continue;
+    const x=tx+dx,y=cy+dy,z=tz+dz;
+    if(getBlock(x,y,z)===AIR) world[bIdx(x,y,z)]=LEAF;
+  }
+  for(let y=h+1;y<=cy+1;y++) world[bIdx(tx,y,tz)]=LOG;
+  trees.push({x:tx,z:tz});
+}
+
+// ---------- 색 팔레트 ----------
+const hex = n => [((n>>16)&255)/255, ((n>>8)&255)/255, (n&255)/255];
+const PAL = {
+  [GRASS]:{t:hex(0x86c34e), s:hex(0x7bab48), b:hex(0x8a6642)},
+  [DIRT]: {t:hex(0x9a713f), s:hex(0x8f6838), b:hex(0x835f33)},
+  [STONE]:{t:hex(0x9c9ca6), s:hex(0x8f8f99), b:hex(0x82828c)},
+  [LOG]:  {t:hex(0xb08a52), s:hex(0x8a6a3e), b:hex(0x7a5c34)},
+  [PLANK]:{t:hex(0xcaa06a), s:hex(0xba9058), b:hex(0xa8804a)},
+  [LEAF]: {t:hex(0x66ab4e), s:hex(0x5c9e46), b:hex(0x53913f)},
+  [SAND]: {t:hex(0xe6d59a), s:hex(0xdcc98a), b:hex(0xd0bd7c)},
+  [GLASS]:{t:hex(0xbfe0ea), s:hex(0xafd4e0), b:hex(0xa0c8d6)},
+  [BRICK]:{t:hex(0xb15b48), s:hex(0xa15040), b:hex(0x914638)},
+};
+const SWATCH = { [GRASS]:'#86c34e',[DIRT]:'#9a713f',[STONE]:'#9c9ca6',[LOG]:'#8a6a3e',[PLANK]:'#caa06a',[LEAF]:'#66ab4e',[SAND]:'#e6d59a',[GLASS]:'#bfe0ea',[BRICK]:'#b15b48'};
+const NAME = { [GRASS]:'잔디',[DIRT]:'흙',[STONE]:'돌',[LOG]:'통나무',[PLANK]:'널빤지',[LEAF]:'잎',[SAND]:'모래',[GLASS]:'유리',[BRICK]:'벽돌' };
+
+// ---------- 씬 ----------
+const scene = new THREE.Scene();
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.08, 400);
+scene.fog = new THREE.Fog(0x8ec9f0, 60, 150);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a9a70, 1.0); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2d8, 1.0); scene.add(sun);
+const ambient = new THREE.AmbientLight(0xffffff, 0.25); scene.add(ambient);
+addEventListener('resize', ()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+
+// 해/달/별
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(6,16,16), new THREE.MeshBasicMaterial({color:0xfff3c0, fog:false}));
+const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(4,16,16), new THREE.MeshBasicMaterial({color:0xdfe6ff, fog:false}));
+scene.add(sunMesh, moonMesh);
+let stars;
+{
+  const n=260, arr=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ const r=180, th=Math.random()*Math.PI*2, ph=Math.random()*Math.PI*0.5;
+    arr[i*3]=Math.cos(th)*Math.cos(ph)*r; arr[i*3+1]=Math.sin(ph)*r+20; arr[i*3+2]=Math.sin(th)*Math.cos(ph)*r; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr,3));
+  stars = new THREE.Points(g, new THREE.PointsMaterial({color:0xffffff, size:1.1, transparent:true, opacity:0, fog:false}));
+  scene.add(stars);
+}
+
+// ---------- 청크 메싱 ----------
+const FACES = [
+  {d:[1,0,0],  c:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]], k:'s'},
+  {d:[-1,0,0], c:[[0,0,1],[0,1,1],[0,1,0],[0,0,0]], k:'s'},
+  {d:[0,1,0],  c:[[0,1,1],[1,1,1],[1,1,0],[0,1,0]], k:'t'},
+  {d:[0,-1,0], c:[[0,0,0],[1,0,0],[1,0,1],[0,0,1]], k:'b'},
+  {d:[0,0,1],  c:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]], k:'s'},
+  {d:[0,0,-1], c:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]], k:'s'},
+];
+const terrainMat = new THREE.MeshLambertMaterial({ vertexColors:true });
+const waterMat = new THREE.MeshLambertMaterial({ color:0x4d95c9, transparent:true, opacity:0.62, depthWrite:false });
+const chunkMeshes = [], waterMeshes = [];
+function buildChunk(cx,cz){
+  const P=[],N=[],C=[],I=[]; const WP=[],WN=[],WI=[];
+  for(let x=cx*CHUNK;x<(cx+1)*CHUNK;x++) for(let z=cz*CHUNK;z<(cz+1)*CHUNK;z++) for(let y=0;y<HEIGHT;y++){
+    const t = world[bIdx(x,y,z)]; if(!t) continue;
+    const isW = t===WATER;
+    const jit = 0.94 + hash3(x,y,z)*0.12;
+    for(const f of FACES){
+      const n = getBlock(x+f.d[0], y+f.d[1], z+f.d[2]);
+      if(isW){
+        if(n!==AIR) continue;
+        const base=WP.length/3;
+        for(const v of f.c){ WP.push(x+v[0],y+v[1],z+v[2]); WN.push(...f.d); }
+        WI.push(base,base+1,base+2,base,base+2,base+3);
+      } else {
+        if(n!==AIR && n!==WATER) continue;
+        const base=P.length/3;
+        const col=PAL[t][f.k];
+        for(const v of f.c){ P.push(x+v[0],y+v[1],z+v[2]); N.push(...f.d); C.push(col[0]*jit,col[1]*jit,col[2]*jit); }
+        I.push(base,base+1,base+2,base,base+2,base+3);
+      }
+    }
+  }
+  const idx=cx*NCH+cz;
+  const og=new THREE.BufferGeometry();
+  og.setAttribute('position', new THREE.Float32BufferAttribute(P,3));
+  og.setAttribute('normal', new THREE.Float32BufferAttribute(N,3));
+  og.setAttribute('color', new THREE.Float32BufferAttribute(C,3));
+  og.setIndex(I);
+  if(chunkMeshes[idx]){ scene.remove(chunkMeshes[idx]); chunkMeshes[idx].geometry.dispose(); }
+  const om=new THREE.Mesh(og,terrainMat); chunkMeshes[idx]=om; scene.add(om);
+  const wg=new THREE.BufferGeometry();
+  wg.setAttribute('position', new THREE.Float32BufferAttribute(WP,3));
+  wg.setAttribute('normal', new THREE.Float32BufferAttribute(WN,3));
+  wg.setIndex(WI);
+  if(waterMeshes[idx]){ scene.remove(waterMeshes[idx]); waterMeshes[idx].geometry.dispose(); }
+  const wm=new THREE.Mesh(wg,waterMat); wm.renderOrder=1; waterMeshes[idx]=wm; scene.add(wm);
+}
+for(let cx=0;cx<NCH;cx++) for(let cz=0;cz<NCH;cz++) buildChunk(cx,cz);
+
+function rebuildAround(x,z){
+  const cx=Math.floor(x/CHUNK), cz=Math.floor(z/CHUNK);
+  buildChunk(cx,cz);
+  if(x%CHUNK===0 && cx>0) buildChunk(cx-1,cz);
+  if(x%CHUNK===CHUNK-1 && cx<NCH-1) buildChunk(cx+1,cz);
+  if(z%CHUNK===0 && cz>0) buildChunk(cx,cz-1);
+  if(z%CHUNK===CHUNK-1 && cz<NCH-1) buildChunk(cx,cz+1);
+}
+function setBlock(x,y,z,t){
+  if(x<0||z<0||x>=SIZE||z>=SIZE||y<0||y>=HEIGHT) return;
+  world[bIdx(x,y,z)]=t; rebuildAround(x,z);
+}
+
+// ---------- 블록 하이라이트 ----------
+const highlight = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005,1.005,1.005)),
+  new THREE.LineBasicMaterial({color:0x111111, transparent:true, opacity:0.55}));
+highlight.visible=false; scene.add(highlight);
+
+// ---------- 플레이어 ----------
+function findSpawn(){
+  for(let r=0;r<50;r++) for(let a=0;a<12;a++){
+    const x=Math.floor(SIZE/2+Math.cos(a)*r), z=Math.floor(SIZE/2+Math.sin(a)*r);
+    if(x>1&&z>1&&x<SIZE-1&&z<SIZE-1 && colH(x,z)>SEA+1) return new THREE.Vector3(x+0.5, colH(x,z)+1.02, z+0.5);
+  }
+  return new THREE.Vector3(SIZE/2, 30, SIZE/2);
+}
+const pos = findSpawn();
+const vel = new THREE.Vector3();
+let yaw = 0.6, pitch = -0.15;
+let onGround=false, flying=false, started=false;
+let hunger=100, apples=0;
+let dayT = 0.14;
+
+// 인벤토리
+const ORDER = [GRASS,DIRT,STONE,LOG,PLANK,LEAF,SAND,GLASS,BRICK];
+const inv = { [GRASS]:20,[DIRT]:20,[STONE]:16,[LOG]:8,[PLANK]:0,[LEAF]:8,[SAND]:8,[GLASS]:0,[BRICK]:0 };
+let sel = 0; // index into ORDER
+
+// ---------- 입력 ----------
+const keys={};
+let jumpHeld=false, lastSpace=0;
+addEventListener('keydown', e=>{
+  if(e.repeat){ return; }
+  keys[e.code]=true;
+  if(e.code==='Space'){ e.preventDefault(); jumpHeld=true;
+    const now=performance.now(); if(now-lastSpace<300) toggleFly(); lastSpace=now; }
+  if(e.code==='KeyC') toggleCraft();
+  if(e.code==='KeyF') eatApple();
+  if(e.code>='Digit1' && e.code<='Digit9'){ selectSlot(+e.code.slice(5)-1); }
+});
+addEventListener('keyup', e=>{ keys[e.code]=false; if(e.code==='Space') jumpHeld=false; });
+
+const canvas = renderer.domElement;
+let dragging=false, dragMoved=0, lastMX=0, lastMY=0;
+const clampPitch = v => Math.max(-1.5, Math.min(1.5, v));
+canvas.addEventListener('mousedown', e=>{
+  if(!started) return;
+  if(document.pointerLockElement===canvas){ if(e.button===0) breakBlock(); else if(e.button===2) placeBlock(); return; }
+  if(e.button===0){ dragging=true; dragMoved=0; lastMX=e.clientX; lastMY=e.clientY; }
+  else if(e.button===2) placeBlock();
+});
+addEventListener('mousemove', e=>{
+  if(document.pointerLockElement===canvas){ yaw-=e.movementX*0.0025; pitch=clampPitch(pitch-e.movementY*0.0025); return; }
+  if(!dragging) return;
+  const dx=e.clientX-lastMX, dy=e.clientY-lastMY; dragMoved+=Math.abs(dx)+Math.abs(dy);
+  yaw-=dx*0.005; pitch=clampPitch(pitch-dy*0.005); lastMX=e.clientX; lastMY=e.clientY;
+});
+addEventListener('mouseup', e=>{
+  if(e.button!==0||!dragging) return; dragging=false;
+  if(dragMoved<6 && started) breakBlock();
+});
+canvas.addEventListener('dblclick', ()=>{ if(started && !IS_TOUCH && document.pointerLockElement!==canvas) canvas.requestPointerLock(); });
+canvas.addEventListener('wheel', e=>{ e.preventDefault(); if(!started) return; selectSlot((sel + (e.deltaY>0?1:-1) + ORDER.length)%ORDER.length); }, {passive:false});
+addEventListener('contextmenu', e=>e.preventDefault());
+
+// 터치
+const joyBase=document.getElementById('joyBase'), joyThumb=document.getElementById('joyThumb');
+const joy={active:false,id:-1,ox:0,oy:0,x:0,y:0}, cam={id:-1,lx:0,ly:0};
+canvas.addEventListener('touchstart', e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.clientX<innerWidth*0.42 && !joy.active){
+      joy.active=true; joy.id=t.identifier; joy.ox=t.clientX; joy.oy=t.clientY; joy.x=0; joy.y=0;
+      joyBase.style.display='block'; joyBase.style.left=(t.clientX-56)+'px'; joyBase.style.top=(t.clientY-56)+'px';
+      joyThumb.style.display='block'; joyThumb.style.left=(t.clientX-24)+'px'; joyThumb.style.top=(t.clientY-24)+'px';
+    } else if(cam.id===-1){ cam.id=t.identifier; cam.lx=t.clientX; cam.ly=t.clientY; }
+  }
+}, {passive:false});
+canvas.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.identifier===joy.id){
+      let dx=t.clientX-joy.ox, dy=t.clientY-joy.oy; const len=Math.hypot(dx,dy), max=46;
+      if(len>max){ dx*=max/len; dy*=max/len; }
+      joy.x=dx/max; joy.y=dy/max;
+      joyThumb.style.left=(joy.ox+dx-24)+'px'; joyThumb.style.top=(joy.oy+dy-24)+'px';
+    } else if(t.identifier===cam.id){
+      yaw-=(t.clientX-cam.lx)*0.006; pitch=clampPitch(pitch-(t.clientY-cam.ly)*0.006);
+      cam.lx=t.clientX; cam.ly=t.clientY;
+    }
+  }
+}, {passive:false});
+function endTouch(e){ for(const t of e.changedTouches){
+  if(t.identifier===joy.id){ joy.active=false; joy.id=-1; joy.x=0; joy.y=0; joyBase.style.display='none'; joyThumb.style.display='none'; }
+  else if(t.identifier===cam.id) cam.id=-1;
+}}
+canvas.addEventListener('touchend', endTouch); canvas.addEventListener('touchcancel', endTouch);
+
+function bindBtn(id, down, up){
+  const el=document.getElementById(id);
+  el.addEventListener('touchstart', e=>{ e.preventDefault(); e.stopPropagation(); down(); }, {passive:false});
+  if(up) el.addEventListener('touchend', e=>{ e.preventDefault(); up(); });
+  return el;
+}
+bindBtn('btnJump', ()=>{ jumpHeld=true; }, ()=>{ jumpHeld=false; });
+const flyBtn = bindBtn('btnBreak', ()=>breakBlock());
+bindBtn('btnPlace', ()=>placeBlock());
+bindBtn('btnFly', ()=>toggleFly());
+bindBtn('btnUp', ()=>{ keys.__up=true; }, ()=>{ keys.__up=false; });
+bindBtn('btnDown', ()=>{ keys.__down=true; }, ()=>{ keys.__down=false; });
+bindBtn('btnCraft', ()=>toggleCraft());
+bindBtn('btnEat', ()=>eatApple());
+
+// ---------- UI ----------
+const toastEl=document.getElementById('toast'); let toastTimer=null;
+function toast(m,d=2000){ toastEl.textContent=m; toastEl.style.opacity=1; clearTimeout(toastTimer); toastTimer=setTimeout(()=>toastEl.style.opacity=0,d); }
+
+const hotbar=document.getElementById('hotbar'); const slotEls=[];
+ORDER.forEach((t,i)=>{
+  const el=document.createElement('div'); el.className='slot';
+  el.innerHTML=`<span class="key">${i+1}</span><div class="sw" style="background:${SWATCH[t]}"></div><span class="cnt">0</span>`;
+  el.addEventListener('pointerdown', e=>{ e.preventDefault(); selectSlot(i); });
+  hotbar.appendChild(el); slotEls.push(el);
+});
+function selectSlot(i){ sel=i; slotEls.forEach((el,k)=>el.classList.toggle('sel', k===i)); }
+function updateInv(){ ORDER.forEach((t,i)=> slotEls[i].querySelector('.cnt').textContent = inv[t]); }
+selectSlot(0); updateInv();
+
+const hbar=document.getElementById('hbar'), clockEl=document.getElementById('clock'), applesEl=document.getElementById('apples');
+function updateHunger(){ hbar.style.width=hunger+'%'; hbar.style.background = hunger>40?'#7cc36a':hunger>15?'#e6b53c':'#d9663c'; }
+function updateApples(){ applesEl.textContent='사과 '+apples; }
+updateHunger(); updateApples();
+
+// 제작
+const craftPanel=document.getElementById('craftPanel');
+const RECIPES=[
+  {out:PLANK, oq:4, in:LOG, iq:1, label:'통나무 1 → 널빤지 4'},
+  {out:GLASS, oq:1, in:SAND, iq:1, label:'모래 1 → 유리 1'},
+  {out:BRICK, oq:2, in:STONE, iq:2, label:'돌 2 → 벽돌 2'},
+];
+const recipesEl=document.getElementById('recipes'); const recipeBtns=[];
+RECIPES.forEach((r,i)=>{
+  const row=document.createElement('div'); row.className='recipe';
+  row.innerHTML=`<span>${r.label}</span>`;
+  const b=document.createElement('button'); b.textContent='만들기';
+  b.addEventListener('click', ()=>{ if(inv[r.in]>=r.iq){ inv[r.in]-=r.iq; inv[r.out]+=r.oq; updateInv(); refreshCraft(); toast(NAME[r.out]+' 제작!'); }});
+  row.appendChild(b); recipesEl.appendChild(row); recipeBtns.push(b);
+});
+function refreshCraft(){ RECIPES.forEach((r,i)=> recipeBtns[i].disabled = inv[r.in]<r.iq); }
+let craftOpen=false;
+function toggleCraft(){ craftOpen=!craftOpen; craftPanel.style.display=craftOpen?'flex':'none'; if(craftOpen){ refreshCraft(); if(document.pointerLockElement) document.exitPointerLock(); } }
+document.getElementById('craftClose').addEventListener('click', ()=>toggleCraft());
+
+function toggleFly(){ flying=!flying; vel.set(0,0,0); document.getElementById('btnFly').classList.toggle('on',flying);
+  if(IS_TOUCH){ document.getElementById('btnUp').style.display = flying?'flex':'none'; document.getElementById('btnDown').style.display = flying?'flex':'none'; }
+  toast(flying?'✈️ 날기 켜짐 (▲▼로 오르내림)':'🚶 날기 꺼짐'); }
+function eatApple(){ if(apples<=0){ toast('사과가 없어요 — 잎을 부수면 가끔 나와요'); return; } apples--; hunger=Math.min(100,hunger+30); updateApples(); updateHunger(); toast('🍎 냠! 배가 든든해졌어요'); }
+
+// ---------- 레이캐스트 ----------
+function raycast(){
+  const dir=new THREE.Vector3(); camera.getWorldDirection(dir);
+  const o=new THREE.Vector3(pos.x, pos.y+EYE, pos.z);
+  let x=Math.floor(o.x), y=Math.floor(o.y), z=Math.floor(o.z);
+  const sx=dir.x>0?1:-1, sy=dir.y>0?1:-1, sz=dir.z>0?1:-1;
+  const dx=Math.abs(dir.x),dy=Math.abs(dir.y),dz=Math.abs(dir.z);
+  let tx=dx>1e-8?((sx>0?x+1-o.x:o.x-x)/dx):Infinity;
+  let ty=dy>1e-8?((sy>0?y+1-o.y:o.y-y)/dy):Infinity;
+  let tz=dz>1e-8?((sz>0?z+1-o.z:o.z-z)/dz):Infinity;
+  const ddx=dx>1e-8?1/dx:Infinity, ddy=dy>1e-8?1/dy:Infinity, ddz=dz>1e-8?1/dz:Infinity;
+  let px=x,py=y,pz=z, dist=0;
+  for(let i=0;i<80;i++){
+    px=x;py=y;pz=z;
+    if(tx<ty&&tx<tz){ x+=sx; dist=tx; tx+=ddx; }
+    else if(ty<tz){ y+=sy; dist=ty; ty+=ddy; }
+    else { z+=sz; dist=tz; tz+=ddz; }
+    if(dist>REACH) return null;
+    const t=getBlock(x,y,z);
+    if(t!==AIR && t!==WATER) return {x,y,z,px,py,pz,type:t};
+  }
+  return null;
+}
+function breakBlock(){
+  const hit=raycast(); if(!hit || hit.y<=0) return;
+  const t=hit.type;
+  const drop = t===GRASS?GRASS : t;
+  if(inv[drop]!==undefined) { inv[drop]++; updateInv(); }
+  if(t===LEAF && hash2(hit.x*13+hit.y, hit.z*7)<0.16){ apples++; updateApples(); }
+  setBlock(hit.x,hit.y,hit.z,AIR);
+}
+function placeBlock(){
+  const type=ORDER[sel];
+  if(inv[type]<=0){ toast(NAME[type]+'이(가) 없어요'); return; }
+  const hit=raycast(); if(!hit) return;
+  const {px,py,pz}=hit;
+  if(getBlock(px,py,pz)!==AIR && getBlock(px,py,pz)!==WATER) return;
+  // 플레이어와 겹침 방지
+  if(px+1>pos.x-HALF && px<pos.x+HALF && py+1>pos.y && py<pos.y+PH && pz+1>pos.z-HALF && pz<pos.z+HALF) return;
+  inv[type]--; updateInv(); setBlock(px,py,pz,type);
+}
+
+// ---------- 물리 ----------
+function moveAxis(axis, amt){
+  if(!amt) return;
+  pos[axis]+=amt;
+  const x0=Math.floor(pos.x-HALF), x1=Math.floor(pos.x+HALF);
+  const y0=Math.floor(pos.y), y1=Math.floor(pos.y+PH);
+  const z0=Math.floor(pos.z-HALF), z1=Math.floor(pos.z+HALF);
+  for(let x=x0;x<=x1;x++) for(let y=y0;y<=y1;y++) for(let z=z0;z<=z1;z++){
+    if(!solid(x,y,z)) continue;
+    if(axis==='x'){ pos.x = amt>0 ? x-HALF-1e-3 : x+1+HALF+1e-3; vel.x=0; }
+    else if(axis==='z'){ pos.z = amt>0 ? z-HALF-1e-3 : z+1+HALF+1e-3; vel.z=0; }
+    else { if(amt>0){ pos.y=y-PH-1e-3; vel.y=0; } else { pos.y=y+1+1e-3; vel.y=0; onGround=true; } }
+    return;
+  }
+}
+const inWater = () => getBlock(Math.floor(pos.x), Math.floor(pos.y+0.4), Math.floor(pos.z))===WATER;
+
+// ---------- 시작 ----------
+document.getElementById('help').innerHTML = IS_TOUCH
+ ? '👈 왼쪽 드래그 이동 · 👉 오른쪽 드래그 시점<br>🧱 <b>부수기 / 놓기</b> 버튼으로 블록 조작<br>✈️ <b>날기</b> 버튼 (▲▼로 오르내림)<br>🔨 <b>제작</b>으로 재료를 좋은 블록으로<br>🍎 잎을 부수면 가끔 사과 → <b>먹기</b>로 허기 회복'
+ : '🖱️ 화면 클릭=시점 잠금 · 드래그로도 시점<br>🚶 <b>WASD</b> 이동 · <b>Space</b> 점프 (두 번 = 날기)<br>⛏️ 좌클릭 부수기 · 우클릭 놓기 · <b>1~9</b>/휠 블록 선택<br>🔨 <b>C</b> 제작 · 🍎 <b>F</b> 사과 먹기 (잎에서 가끔 나옴)';
+const startBtn=document.getElementById('startBtn');
+function startGame(){ document.getElementById('splash').style.display='none'; started=true;
+  if(IS_TOUCH){ for(const el of document.querySelectorAll('.tbtn')) el.style.display='flex';
+    document.getElementById('btnUp').style.display='none'; document.getElementById('btnDown').style.display='none'; }
+  toast('블록을 캐고 쌓아 나만의 세상을 지어보세요! 🧱', 4000);
+}
+startBtn.addEventListener('click', startGame);
+startBtn.addEventListener('touchend', e=>{ e.preventDefault(); startGame(); });
+window.__gameLoaded=true; startBtn.disabled=false; startBtn.textContent='시작하기';
+
+window.__dbg = () => ({ started, flying, onGround, pos: pos.toArray().map(v=>+v.toFixed(2)), hunger:+hunger.toFixed(1), apples, sel: NAME[ORDER[sel]], inv: {...inv}, dayT:+dayT.toFixed(3) });
+window.__give = (t,n)=>{ inv[t]+=n; updateInv(); };
+
+// ---------- 메인 루프 ----------
+const clock=new THREE.Clock(); let time=0;
+function frame(){
+  requestAnimationFrame(frame);
+  const dt=Math.min(clock.getDelta(),0.05); time+=dt;
+
+  // 이동 입력
+  let ix=0,iz=0;
+  if(started){
+    if(keys.KeyW||keys.ArrowUp) iz+=1;
+    if(keys.KeyS||keys.ArrowDown) iz-=1;
+    if(keys.KeyA||keys.ArrowLeft) ix-=1;
+    if(keys.KeyD||keys.ArrowRight) ix+=1;
+    ix+=joy.x; iz-=joy.y;
+  }
+  let ml=Math.hypot(ix,iz); if(ml>1){ ix/=ml; iz/=ml; }
+  const fwd=[-Math.sin(yaw),-Math.cos(yaw)], rgt=[Math.cos(yaw),-Math.sin(yaw)];
+  const wx=fwd[0]*iz+rgt[0]*ix, wz=fwd[1]*iz+rgt[1]*ix;
+
+  const water=inWater();
+  const slowHunger = hunger<=0 ? 0.6 : 1;
+  const spd = (flying?FLY_SPEED:SPEED)*slowHunger*(water&&!flying?0.6:1);
+
+  if(flying){
+    vel.x=wx*spd; vel.z=wz*spd;
+    let vy=0; if(jumpHeld||keys.__up) vy+=1; if(keys.ShiftLeft||keys.__down) vy-=1;
+    vel.y=vy*FLY_SPEED;
+    onGround=false;
+    moveAxis('x',vel.x*dt); moveAxis('z',vel.z*dt); moveAxis('y',vel.y*dt);
+  } else {
+    vel.x=wx*spd; vel.z=wz*spd;
+    if(water){ vel.y-=G*0.28*dt; if(vel.y<-3) vel.y=-3; if(jumpHeld) vel.y=3.2; }
+    else { vel.y-=G*dt; if(jumpHeld&&onGround){ vel.y=JUMP_V; onGround=false; } }
+    onGround=false;
+    moveAxis('x',vel.x*dt); moveAxis('z',vel.z*dt); moveAxis('y',vel.y*dt);
+  }
+  pos.x=Math.min(SIZE-0.4,Math.max(0.4,pos.x)); pos.z=Math.min(SIZE-0.4,Math.max(0.4,pos.z));
+  if(pos.y<-8){ pos.copy(findSpawn()); vel.set(0,0,0); }
+
+  // 카메라 (1인칭)
+  camera.position.set(pos.x, pos.y+EYE, pos.z);
+  const cd=new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw)*Math.cos(pitch));
+  camera.lookAt(camera.position.x+cd.x, camera.position.y+cd.y, camera.position.z+cd.z);
+
+  // 하이라이트
+  if(started){ const hit=raycast(); highlight.visible=!!hit; if(hit) highlight.position.set(hit.x+0.5,hit.y+0.5,hit.z+0.5); }
+
+  // 허기 (순하게 감소, 0에서도 죽지 않음)
+  if(started && hunger>0){ hunger=Math.max(0, hunger - dt*0.55); updateHunger(); }
+
+  // 낮/밤
+  if(started) dayT=(dayT+dt/240)%1;
+  const ang=dayT*Math.PI*2;
+  const sunH=Math.sin(ang);
+  const daylight=Math.max(0,Math.min(1,sunH*1.6+0.28));
+  sun.position.set(Math.cos(ang)*100, sunH*100, 40); sun.intensity=0.15+0.95*Math.max(0,sunH);
+  hemi.intensity=0.28+0.72*daylight; ambient.intensity=0.14+0.16*daylight;
+  const daySky=new THREE.Color(0x8ec9f0), nightSky=new THREE.Color(0x0b1636), duskSky=new THREE.Color(0xdb8a54);
+  const sky=nightSky.clone().lerp(daySky, daylight);
+  const duskAmt=Math.max(0,1-Math.abs(sunH)*6)*(sunH>-0.25?1:0)*0.5;
+  sky.lerp(duskSky, duskAmt*(1-Math.max(0,sunH)));
+  renderer.setClearColor(sky); scene.fog.color.copy(sky);
+  sunMesh.position.copy(camera.position).add(new THREE.Vector3(Math.cos(ang)*160, sunH*160, 60));
+  moonMesh.position.copy(camera.position).add(new THREE.Vector3(-Math.cos(ang)*160, -sunH*160, 60));
+  sunMesh.visible=sunH>-0.15; moonMesh.visible=sunH<0.15;
+  stars.material.opacity=Math.max(0,-sunH*1.6)*0.9; stars.position.copy(camera.position);
+  const label = sunH>0.35?'☀️ 낮' : sunH>0?(dayT<0.25?'🌅 아침':'🌇 저녁') : sunH>-0.2?'🌆 노을':'🌙 밤';
+  if(clockEl.textContent!==label) clockEl.textContent=label;
+
+  renderer.render(scene,camera);
+}
+frame();
+</script>
+</body>
+</html>
